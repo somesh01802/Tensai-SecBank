@@ -1,0 +1,1028 @@
+{
+ "$schema": "https://vega.github.io/schema/vega/v5.json",
+ "description": "SecBank 'Which signal moved first': for each signal, the first minute it left its baseline in the selected time range (baseline = first 40% of the range; moved = more than 3 standard deviations and 15% away). Dashboard > Add panel > Custom visualization (Vega) > paste this file > Update > Save.",
+ "autosize": {
+  "type": "fit",
+  "contains": "padding"
+ },
+ "padding": 8,
+ "background": "transparent",
+ "config": {
+  "view": {
+   "stroke": null
+  },
+  "text": {
+   "font": "Inter, sans-serif"
+  }
+ },
+ "signals": [
+  {
+   "name": "left",
+   "value": 190
+  },
+  {
+   "name": "fx",
+   "update": "data('rows').length && isValid(data('rows')[0].first) ? data('rows')[0] : null"
+  },
+  {
+   "name": "nMoved",
+   "update": "data('cnt').length ? data('cnt')[0].m : 0"
+  }
+ ],
+ "data": [
+  {
+   "name": "gw",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "traces-apm*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "bool": {
+         "filter": [
+          {
+           "term": {
+            "processor.event": "span"
+           }
+          },
+          {
+           "term": {
+            "span.destination.service.resource": "payment_gw"
+           }
+          }
+         ]
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "avg": {
+            "field": "span.duration.us"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'gw'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "bill",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "bank-journey-health",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "term": {
+         "journey.name": "bill_pay"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "c": {
+           "sum": {
+            "field": "health.completed"
+           }
+          },
+          "a": {
+           "sum": {
+            "field": "health.attempts"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'bill'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.a.value ? datum.c.value / datum.a.value : null"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "psvc",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "traces-apm*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "bool": {
+         "filter": [
+          {
+           "term": {
+            "processor.event": "transaction"
+           }
+          },
+          {
+           "term": {
+            "service.name": "payments-svc"
+           }
+          }
+         ]
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "avg": {
+            "field": "transaction.duration.us"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'psvc'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "pool",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "metrics-bank.platform-*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "exists": {
+         "field": "jvm.http_pool.used"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "max": {
+            "field": "jvm.http_pool.used"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'pool'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "retry",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "metrics-bank.platform-*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "term": {
+         "queue.name": "payment-retries"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "max": {
+            "field": "queue.depth"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'retry'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "autopay",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "logs-bank.business-*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "term": {
+         "event.category": "autopay_run"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'autopay'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.doc_count"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "apigw",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "traces-apm*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "bool": {
+         "filter": [
+          {
+           "term": {
+            "processor.event": "transaction"
+           }
+          },
+          {
+           "term": {
+            "service.name": "api-gateway"
+           }
+          }
+         ]
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "avg": {
+            "field": "transaction.duration.us"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'apigw'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "pg",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "metrics-bank.platform-*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "exists": {
+         "field": "postgresql.lock_waits"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "max": {
+            "field": "postgresql.lock_waits"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'pg'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "web",
+   "url": {
+    "%context%": true,
+    "%timefield%": "@timestamp",
+    "index": "logs-bank.business-*",
+    "body": {
+     "size": 0,
+     "aggs": {
+      "f": {
+       "filter": {
+        "term": {
+         "event.action": "page-load"
+        }
+       },
+       "aggs": {
+        "h": {
+         "date_histogram": {
+          "field": "@timestamp",
+          "fixed_interval": "1m",
+          "min_doc_count": 0
+         },
+         "aggs": {
+          "m": {
+           "avg": {
+            "field": "event.duration"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "format": {
+    "property": "aggregations.f.h.buckets"
+   },
+   "transform": [
+    {
+     "type": "formula",
+     "as": "sig",
+     "expr": "'web'"
+    },
+    {
+     "type": "formula",
+     "as": "t",
+     "expr": "datum.key"
+    },
+    {
+     "type": "formula",
+     "as": "v",
+     "expr": "datum.m.value"
+    },
+    {
+     "type": "filter",
+     "expr": "isValid(datum.v)"
+    }
+   ]
+  },
+  {
+   "name": "all",
+   "source": [
+    "gw",
+    "bill",
+    "psvc",
+    "pool",
+    "retry",
+    "autopay",
+    "apigw",
+    "pg",
+    "web"
+   ],
+   "transform": [
+    {
+     "type": "window",
+     "groupby": [
+      "sig"
+     ],
+     "sort": {
+      "field": "t"
+     },
+     "ops": [
+      "row_number"
+     ],
+     "as": [
+      "i"
+     ]
+    },
+    {
+     "type": "joinaggregate",
+     "groupby": [
+      "sig"
+     ],
+     "ops": [
+      "count"
+     ],
+     "as": [
+      "n"
+     ]
+    },
+    {
+     "type": "formula",
+     "as": "vb",
+     "expr": "datum.i <= datum.n * 0.4 ? datum.v : null"
+    },
+    {
+     "type": "joinaggregate",
+     "groupby": [
+      "sig"
+     ],
+     "fields": [
+      "vb",
+      "vb"
+     ],
+     "ops": [
+      "mean",
+      "stdev"
+     ],
+     "as": [
+      "base",
+      "sd"
+     ]
+    },
+    {
+     "type": "formula",
+     "as": "tm",
+     "expr": "datum.i > datum.n * 0.4 && abs(datum.v - datum.base) > max(3 * (datum.sd || 0), 0.15 * abs(datum.base), 1e-9) ? datum.t : null"
+    }
+   ]
+  },
+  {
+   "name": "range",
+   "source": "all",
+   "transform": [
+    {
+     "type": "aggregate",
+     "fields": [
+      "t",
+      "t"
+     ],
+     "ops": [
+      "min",
+      "max"
+     ],
+     "as": [
+      "t0",
+      "t1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "moved",
+   "source": "all",
+   "transform": [
+    {
+     "type": "aggregate",
+     "groupby": [
+      "sig"
+     ],
+     "fields": [
+      "tm"
+     ],
+     "ops": [
+      "min"
+     ],
+     "as": [
+      "first"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rows",
+   "values": [
+    {
+     "sig": "gw",
+     "label": "payment_gw latency"
+    },
+    {
+     "sig": "bill",
+     "label": "Bill pay completion"
+    },
+    {
+     "sig": "psvc",
+     "label": "payments-svc latency"
+    },
+    {
+     "sig": "pool",
+     "label": "Gateway connection pool"
+    },
+    {
+     "sig": "retry",
+     "label": "Retry queue depth"
+    },
+    {
+     "sig": "autopay",
+     "label": "Autopay runs per minute"
+    },
+    {
+     "sig": "apigw",
+     "label": "api-gateway latency"
+    },
+    {
+     "sig": "pg",
+     "label": "Postgres lock waits"
+    },
+    {
+     "sig": "web",
+     "label": "web-ui page load"
+    }
+   ],
+   "transform": [
+    {
+     "type": "lookup",
+     "from": "moved",
+     "key": "sig",
+     "fields": [
+      "sig"
+     ],
+     "values": [
+      "first"
+     ]
+    },
+    {
+     "type": "formula",
+     "as": "k",
+     "expr": "isValid(datum.first) ? datum.first : 9e15"
+    },
+    {
+     "type": "window",
+     "sort": {
+      "field": "k"
+     },
+     "ops": [
+      "row_number"
+     ],
+     "as": [
+      "r"
+     ]
+    },
+    {
+     "type": "formula",
+     "as": "y",
+     "expr": "62 + (datum.r - 1) * 32"
+    },
+    {
+     "type": "formula",
+     "as": "hasM",
+     "expr": "isValid(datum.first) ? 1 : 0"
+    }
+   ]
+  },
+  {
+   "name": "cnt",
+   "source": "rows",
+   "transform": [
+    {
+     "type": "aggregate",
+     "fields": [
+      "hasM"
+     ],
+     "ops": [
+      "sum"
+     ],
+     "as": [
+      "m"
+     ]
+    }
+   ]
+  }
+ ],
+ "scales": [
+  {
+   "name": "x",
+   "type": "time",
+   "range": [
+    {
+     "signal": "left + 10"
+    },
+    {
+     "signal": "width - 80"
+    }
+   ],
+   "domain": {
+    "data": "all",
+    "field": "t"
+   },
+   "nice": false
+  }
+ ],
+ "axes": [
+  {
+   "orient": "bottom",
+   "scale": "x",
+   "tickCount": 4,
+   "format": "%H:%M",
+   "labelColor": "#98a2b3",
+   "domain": false,
+   "ticks": false,
+   "grid": false,
+   "labelFontSize": 11
+  }
+ ],
+ "marks": [
+  {
+   "type": "text",
+   "encode": {
+    "update": {
+     "x": {
+      "value": 0
+     },
+     "y": {
+      "value": 14
+     },
+     "text": {
+      "value": "Which signal moved first"
+     },
+     "fontSize": {
+      "value": 15
+     },
+     "fontWeight": {
+      "value": "bold"
+     },
+     "fill": {
+      "value": "#dfe5ef"
+     }
+    }
+   }
+  },
+  {
+   "type": "text",
+   "encode": {
+    "update": {
+     "x": {
+      "signal": "width"
+     },
+     "y": {
+      "value": 14
+     },
+     "align": {
+      "value": "right"
+     },
+     "text": {
+      "value": "first change per signal, selected time range"
+     },
+     "fontSize": {
+      "value": 12
+     },
+     "fill": {
+      "value": "#98a2b3"
+     }
+    }
+   }
+  },
+  {
+   "type": "rule",
+   "from": {
+    "data": "rows"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "signal": "left + 10"
+     },
+     "x2": {
+      "signal": "width - 80"
+     },
+     "y": {
+      "field": "y"
+     },
+     "stroke": {
+      "value": "rgba(255,255,255,0.07)"
+     }
+    }
+   }
+  },
+  {
+   "type": "text",
+   "from": {
+    "data": "rows"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "signal": "left"
+     },
+     "y": {
+      "field": "y",
+      "offset": 4
+     },
+     "align": {
+      "value": "right"
+     },
+     "text": {
+      "field": "label"
+     },
+     "fontSize": {
+      "value": 13
+     },
+     "fill": {
+      "value": "#c5ccd8"
+     }
+    }
+   }
+  },
+  {
+   "type": "symbol",
+   "from": {
+    "data": "rows"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "signal": "isValid(datum.first) ? scale('x', datum.first) : 0"
+     },
+     "y": {
+      "field": "y"
+     },
+     "size": {
+      "value": 180
+     },
+     "fill": {
+      "signal": "datum.r == 1 ? '#d6342c' : datum.r <= 3 ? '#f08080' : '#e6a700'"
+     },
+     "opacity": {
+      "signal": "isValid(datum.first) ? 1 : 0"
+     }
+    }
+   }
+  },
+  {
+   "type": "text",
+   "from": {
+    "data": "rows"
+   },
+   "encode": {
+    "update": {
+     "x": {
+      "signal": "isValid(datum.first) ? scale('x', datum.first) + 12 : left + 14"
+     },
+     "y": {
+      "field": "y",
+      "offset": 4
+     },
+     "text": {
+      "signal": "isValid(datum.first) ? timeFormat(datum.first, '%H:%M') : 'no change'"
+     },
+     "font": {
+      "signal": "isValid(datum.first) ? 'monospace' : 'Inter, sans-serif'"
+     },
+     "fontSize": {
+      "value": 12
+     },
+     "fill": {
+      "signal": "isValid(datum.first) ? '#dfe5ef' : '#2fd18b'"
+     }
+    }
+   }
+  },
+  {
+   "type": "text",
+   "encode": {
+    "update": {
+     "x": {
+      "value": 0
+     },
+     "y": {
+      "value": 34
+     },
+     "text": {
+      "signal": "fx ? fx.label + ' moved first, at ' + timeFormat(fx.first, '%H:%M') + '. ' + (nMoved - 1) + ' other signal(s) followed; ' + (data('rows').length - nMoved) + ' never moved.' : 'No signal moved in the selected time range.'"
+     },
+     "fontSize": {
+      "value": 12
+     },
+     "fill": {
+      "value": "#6a717d"
+     }
+    }
+   }
+  }
+ ]
+}
