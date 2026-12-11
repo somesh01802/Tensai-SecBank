@@ -94,7 +94,7 @@ if (isset($o['start']) || isset($o['stop'])) {
         $f = $faults[$k];
     }
     @mkdir(dirname($state), 0750, true);
-    file_put_contents($state, json_encode(array_values($faults)));
+    if (file_put_contents($state, json_encode(array_values($faults))) === false) { fwrite(STDERR, "cannot write $state (check its owner): $id NOT " . (isset($o['start']) ? 'started' : 'stopped') . "\n"); exit(1); }
     // The live loop writes the ledger entry when it generates the start minute; a stop updates it here.
     if (isset($o['stop']) && !$dry) Es::bulk(BankExport::LEDGER, [[$f['id'] . '-' . $f['start'], Simulator::ledgerDoc($f)]], false, 'ES_BANK_API_KEY');
     echo (isset($o['start']) ? 'started ' : 'stopped ') . "$id\n";
