@@ -52,6 +52,18 @@ check('no problems detected in a fault-free hour', $n === 0, (string) $n);
 $slots = Es::esql('FROM ' . Problems::RANK . ' | WHERE slot > 0 | STATS n = COUNT(*) BY kind');
 check('wallboard slots are empty, never missing', ($slots[0]['kind'] ?? '') === 'none' && ($slots[0]['n'] ?? 0) === 4, json_encode($slots));
 
+echo "[S1 at production volume (scale 0.1)]\n";
+scenario('S1', 0.1);
+$p = Es::esql('FROM ' . Problems::INDEX . ' | WHERE problem.key == "journey:bill_pay" | KEEP problem.started_at, problem.detected_at')[0] ?? [];
+$s1 = Es::esql('FROM bank-demo-ledger | KEEP started_at')[0]['started_at'] ?? null;
+$st = $p && $s1 ? (strtotime($p['problem.started_at']) - strtotime($s1)) / 60 : null;
+$dt = $p && $s1 ? (strtotime($p['problem.detected_at']) - strtotime($s1)) / 60 : null;
+check('S1: started within 2 min of injection (background failures do not pull it back)', $st !== null && abs($st) <= 2, json_encode([$st]));
+check('S1: detected within 5 min of injection', $dt !== null && $dt >= 1 && $dt <= 5, json_encode([$dt]));
+scenario('none', 0.1);
+$n = Es::esql('FROM ' . Problems::INDEX . ' | STATS n = COUNT(*)')[0]['n'] ?? -1;
+check('no false positives from the fast path in a quiet low-volume hour', $n === 0, (string) $n);
+
 echo "[S7 certificate, S8 memory]\n";
 scenario('S7', 0.2);
 $r = Es::esql('FROM ' . Problems::RISKS . ' | WHERE risk.status == "open" | KEEP risk.type, risk.days_left');

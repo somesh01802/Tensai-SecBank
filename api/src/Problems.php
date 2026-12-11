@@ -10,7 +10,8 @@ namespace Tensai;
  *   bank-risks         predictable risks: certificate expiry (TLS monitor), memory forecast (linear fit)
  *
  * Detectors (thresholds are the Plan's: 5 % technical-failure ceiling, severity targets 30/45/60 min):
- *   journey_failure  technical failures >= 5 % of a journey's attempts over 10 min (>= 10 failures);
+ *   journey_failure  technical failures >= 5 % of a journey's attempts over 10 min (>= 10 failures), or a spike of
+ *                    >= 5 failures at >= 10 % over the last 3 min (fast path); started = first minute with >= 2 failures at >= 10 %;
  *                    failures >= 70 % in one region become one regional problem across journeys (blast radius)
  *   reason_shift     one business decline reason at >= 3x its baseline rate (declines that are not the customer's fault)
  *   volume_drop      autopay runs below 60 % of the 6-hour p75 per minute, with no errors (technology green, business red)
@@ -169,10 +170,16 @@ final class Problems
             $by[$r['journey.name']][self::ts($r['m'])] = [(int) $r['n'], (int) $r['tech']];
         $groups = [];
         foreach ($by as $j => $mins) {
-            [$n, $tech] = [0, 0];
-            foreach ($mins as $m => [$a, $b]) if ($m >= $now - 600) { $n += $a; $tech += $b; }
-            if ($tech < 10 || $tech / max(1, $n) < 0.05) continue;
-            $start = self::since($mins, fn($x) => $x && $x[1] >= 1 && $x[1] / $x[0] >= 0.05, $now) ?? $now - 600;
+            [$n, $tech, $n3, $tech3] = [0, 0, 0, 0];
+            foreach ($mins as $m => [$a, $b]) {
+                if ($m >= $now - 600) { $n += $a; $tech += $b; }
+                if ($m >= $now - 180) { $n3 += $a; $tech3 += $b; }
+            }
+            // Fast path: a sharp spike (>= 5 failures, >= 10 % over 3 min) is raised at once; the 10-min rule stays as the safety net.
+            $fast = $tech3 >= 5 && $tech3 / max(1, $n3) >= 0.10;
+            if (!$fast && ($tech < 10 || $tech / max(1, $n) < 0.05)) continue;
+            // Start = first minute of the run of clearly bad minutes (>= 2 failures, >= 10 %), so lone background failures don't pull it back.
+            $start = self::since($mins, fn($x) => $x && $x[1] >= 2 && $x[1] / $x[0] >= 0.10, $now) ?? $now - ($fast ? 180 : 600);
             $where = 'journey.name == "' . $j . '" AND journey.failure_class == "technical"';
             // Concentration over the same window that triggered (>= 10 failures), so the first detection already groups by region.
             $regions = Es::esql('FROM ' . self::SRC . ' | WHERE @timestamp >= ' . self::t(min($start, $now - 600)) . ' AND @timestamp < ' . self::t($now) . " AND $where
